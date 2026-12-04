@@ -1,3 +1,5 @@
+import { playSound } from './sound.js';
+
 export function initPrinter(root) {
   const doc = root.ownerDocument;
   const browser = doc.defaultView;
@@ -80,6 +82,7 @@ export function initPrinter(root) {
     hint.hidden = true;
     print.textContent = printLabel;
     print.hidden = false;
+    playSound('print');
   }
 
   function printText(name, text) {

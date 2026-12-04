@@ -1,3 +1,6 @@
+import { getLang, t } from './i18n.js';
+import { playSound } from './sound.js';
+
 const catKey = 'ko-os-cat-restored';
 const catTimeout = 8500;
 const istanbulTime = new Intl.DateTimeFormat('en-GB', {
@@ -7,15 +10,15 @@ const istanbulTime = new Intl.DateTimeFormat('en-GB', {
   hourCycle: 'h23',
 });
 
-export function initDesktopExtras() {
+export function initDesktopExtras({ openWindow, setSafeMode } = {}) {
   const recycle = document.querySelector('[data-recycle]');
   const cat = document.querySelector('[data-cat]');
   const saver = document.querySelector('#screensaver');
-  if (recycle && cat) initCat(recycle, cat);
+  if (recycle && cat) initCat(recycle, cat, { openWindow, setSafeMode });
   if (saver) initScreensaver(saver);
 }
 
-function initCat(recycle, cat) {
+function initCat(recycle, cat, { openWindow, setSafeMode } = {}) {
   recycle.innerHTML = `
     <div class="recycle-file">
       <span class="recycle-file-icon" aria-hidden="true"> &gt;_</span>
@@ -24,6 +27,7 @@ function initCat(recycle, cat) {
     <button class="btn" type="button">Restore cat.exe</button>
     <p class="recycle-message" role="status"></p>`;
   cat.innerHTML = `
+    <div class="cat-bubble" role="status" hidden></div>
     <button type="button" aria-label="Pet the taskbar cat" title="Pet the taskbar cat">
       <canvas width="24" height="15" aria-hidden="true"></canvas>
     </button>`;
@@ -31,13 +35,54 @@ function initCat(recycle, cat) {
   const action = recycle.querySelector('button');
   const description = recycle.querySelector('.recycle-file p');
   const message = recycle.querySelector('[role="status"]');
+  const bubble = cat.querySelector('.cat-bubble');
   const pet = cat.querySelector('button');
   const sprite = cat.querySelector('canvas').getContext('2d');
   let restored = false;
   let sleepTimer;
+  let bubbleTimer;
+  let tipIndex = 0;
   let lastWindow;
 
   try { restored = localStorage.getItem(catKey) === '1'; } catch {}
+
+  function hideBubble() {
+    clearTimeout(bubbleTimer);
+    if (bubble) bubble.hidden = true;
+  }
+
+  function showTip() {
+    const tips = t('catTips');
+    if (!Array.isArray(tips) || !tips.length || !bubble) return;
+    const tip = tips[tipIndex % tips.length];
+    tipIndex += 1;
+    bubble.replaceChildren();
+    const p = document.createElement('p');
+    p.textContent = tip.text;
+    bubble.append(p);
+    if (tip.action && tip.label) {
+      const go = document.createElement('button');
+      go.type = 'button';
+      go.className = 'btn cat-tip-btn';
+      go.textContent = tip.label;
+      go.addEventListener('click', () => {
+        hideBubble();
+        if (tip.action === 'safe') setSafeMode?.(true);
+        else openWindow?.(tip.action);
+      });
+      bubble.append(go);
+    }
+    const closeBtn = document.createElement('button');
+    closeBtn.type = 'button';
+    closeBtn.className = 'cat-tip-close';
+    closeBtn.setAttribute('aria-label', 'Close tip');
+    closeBtn.textContent = '×';
+    closeBtn.addEventListener('click', hideBubble);
+    bubble.append(closeBtn);
+    bubble.hidden = false;
+    clearTimeout(bubbleTimer);
+    bubbleTimer = setTimeout(hideBubble, 7500);
+  }
 
   function wake(petted = false) {
     if (!restored) return;
@@ -47,20 +92,37 @@ function initCat(recycle, cat) {
   }
 
   function showCat() {
+    const tr = getLang() === 'tr';
     cat.hidden = !restored;
-    action.textContent = restored ? 'Put cat.exe back' : 'Restore cat.exe';
-    description.textContent = restored ? 'Now keeping an eye on the taskbar.' : 'Found sleeping in the Recycle Bin.';
+    action.textContent = restored
+      ? (tr ? 'cat.exe’yi geri koy' : 'Put cat.exe back')
+      : (tr ? 'cat.exe’yi geri yükle' : 'Restore cat.exe');
+    description.textContent = restored
+      ? (tr ? 'Şimdi görev çubuğundan etrafı izliyor (ipuçları için tıkla).' : 'Now keeping an eye on the taskbar (click for tips).')
+      : (tr ? 'Geri Dönüşüm Kutusu’nda uyurken bulundu.' : 'Found sleeping in the Recycle Bin.');
     if (restored) wake();
-    else clearTimeout(sleepTimer);
+    else {
+      clearTimeout(sleepTimer);
+      hideBubble();
+    }
   }
 
   action.addEventListener('click', () => {
     restored = !restored;
     try { localStorage.setItem(catKey, restored ? '1' : '0'); } catch {}
     showCat();
-    message.textContent = restored ? 'cat.exe restored to the taskbar.' : 'cat.exe is back in the Recycle Bin.';
+    playSound(restored ? 'cat' : 'close');
+    const tr = getLang() === 'tr';
+    message.textContent = restored
+      ? (tr ? 'cat.exe görev çubuğuna geri yüklendi.' : 'cat.exe restored to the taskbar.')
+      : (tr ? 'cat.exe Geri Dönüşüm Kutusu’na döndü.' : 'cat.exe is back in the Recycle Bin.');
   });
-  pet.addEventListener('click', () => wake(true));
+  pet.addEventListener('click', () => {
+    wake(true);
+    playSound('cat');
+    showTip();
+  });
+  document.addEventListener('ko:langchange', showCat);
 
   const desktop = document.querySelector('#desk');
   if (desktop) {

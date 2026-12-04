@@ -1,3 +1,5 @@
+import { playSound } from './sound.js';
+
 const handshake = [
   ['ATDT 555-0199', 'Dialling the board…'],
   ['RING', 'Waiting for an answer…'],
@@ -106,6 +108,7 @@ export function initDialup(root) {
     connect.hidden = true;
     cancel.hidden = false;
     cancel.focus();
+    playSound('modem');
     dial(0);
   });
   cancel.addEventListener('click', () => reset(true));
